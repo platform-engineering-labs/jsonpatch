@@ -192,6 +192,9 @@ func matchesValue(av, bv any, ignoreArrayOrder bool) bool {
 		return false
 	}
 	switch at := av.(type) {
+	case nil:
+		// Both are JSON null (the type check above matched).
+		return true
 	case string:
 		bt := bv.(string)
 		if bt == at {
@@ -209,7 +212,15 @@ func matchesValue(av, bv any, ignoreArrayOrder bool) bool {
 		}
 	case map[string]any:
 		bt := bv.(map[string]any)
+		// A key present with null on one side and absent on the other is a
+		// difference: both lookups would read nil.
+		if len(at) != len(bt) {
+			return false
+		}
 		for key := range at {
+			if _, has := bt[key]; !has {
+				return false
+			}
 			if !matchesValue(at[key], bt[key], ignoreArrayOrder) {
 				return false
 			}
@@ -395,6 +406,14 @@ func handleValues(av, bv any, p string, patch []JsonPatchOperation, strategy Pat
 		case !replaceWithOtherCollection:
 			// If the types are different, we replace the whole array
 			patch = append(patch, NewPatch("replace", p, bv))
+		case collections.isArray(p) && strategy == PatchStrategyEnsureExists:
+			// EnsureExists replaces an ordered collection whole: the order is
+			// part of its value and its items have no identity to merge by, so
+			// a declared list that differs in content or order becomes the
+			// list, an empty one included. An absent field never reaches here.
+			if !matchesValue(at, bt, false) {
+				patch = append(patch, NewPatch("replace", p, bv))
+			}
 		case collections.isArray(p) && len(at) != len(bt):
 			patch = append(patch, compareArray(at, bt, p, strategy, collections)...)
 		case collections.isArray(p) && len(at) == len(bt):

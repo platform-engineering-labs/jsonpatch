@@ -163,10 +163,11 @@ func TestCreatePatchDeterminismPreservesArrayOperationOrder(t *testing.T) {
 			want:        []JsonPatchOperation{NewPatch("remove", "/items/10", nil), NewPatch("remove", "/items/2", nil), NewPatch("replace", "/items/9/value", "new")},
 		},
 		{
-			name:        "ensure_exists_array_add_order",
+			// An unordered list gains its missing members in declared order.
+			name:        "ensure_exists_set_add_order",
 			before:      `{"items":[]}`,
 			after:       `{"items":["a","b","c","d","e","f","g","h","i","j","k","l"]}`,
-			collections: Collections{Arrays: []Path{"$.items"}},
+			collections: Collections{},
 			strategy:    PatchStrategyEnsureExists,
 			want: []JsonPatchOperation{
 				NewPatch("add", "/items/0", "a"), NewPatch("add", "/items/1", "b"), NewPatch("add", "/items/2", "c"),
@@ -174,6 +175,15 @@ func TestCreatePatchDeterminismPreservesArrayOperationOrder(t *testing.T) {
 				NewPatch("add", "/items/6", "g"), NewPatch("add", "/items/7", "h"), NewPatch("add", "/items/8", "i"),
 				NewPatch("add", "/items/9", "j"), NewPatch("add", "/items/10", "k"), NewPatch("add", "/items/11", "l"),
 			},
+		},
+		{
+			// An ordered list is replaced whole.
+			name:        "ensure_exists_array_replaced_whole",
+			before:      `{"items":["x"]}`,
+			after:       `{"items":["a","b","c"]}`,
+			collections: Collections{Arrays: []Path{"$.items"}},
+			strategy:    PatchStrategyEnsureExists,
+			want:        []JsonPatchOperation{NewPatch("replace", "/items", []any{"a", "b", "c"})},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
